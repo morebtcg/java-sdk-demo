@@ -4,34 +4,41 @@ plugins {
     id 'idea'
     id 'java-library'
     id 'jacoco'
-    id 'com.github.sherter.google-java-format' version '0.8'
     id 'maven-publish'
-    id 'org.ajoberstar.grgit' version '4.1.0'
+    id 'org.ajoberstar.grgit' version '5.3.2'
 }
 println("Notice: current gradle version is " + gradle.gradleVersion)
 // Additional attribute definition
 ext {
     // jackson version
-    javaSDKVersion="2.8.0-GMT0018"
+    javaSDKVersion = "2.8.0-GMT0018"
     solcJVersion = "0.4.25.1"
-    //solcJVersion = "0.5.2.0"
-    //solcJVersion = "0.6.10.0"
     guavaVersion = "29.0-jre"
     commonsCollections4Version = "4.4"
     springVersion = "4.3.27.RELEASE"
 }
 
-archivesBaseName = 'java-sdk-demo'
+description = 'java-sdk-demo'
 version = '1.0.0'
 
-sourceCompatibility = 1.8
-targetCompatibility = 1.8
+tasks.withType(JavaCompile).configureEach {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+    options.encoding = 'UTF-8'
+}
 
-// In this section you declare where to find the dependencies of your project
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
 repositories {
     mavenCentral()
-    maven { url "http://maven.aliyun.com/nexus/content/groups/public/" }
-    maven { url "https://oss.sonatype.org/service/local/staging/deploy/maven2"}
+    maven {
+        url "https://maven.aliyun.com/nexus/content/groups/public/"
+    }
+    maven { url "https://oss.sonatype.org/service/local/staging/deploy/maven2" }
     maven { url "https://oss.sonatype.org/content/repositories/snapshots" }
 }
 
@@ -42,56 +49,50 @@ sourceSets {
         }
     }
     integrationTest {
-        copy {
-            from file('src/test/resources/amop/')
-            into 'conf/amop'
-        }
         java {
-            compileClasspath += main.output + test.output
-            runtimeClasspath += main.output + test.output
             srcDir file('src/integration-test/java')
+            compileClasspath += sourceSets.main.output + sourceSets.test.output
+            runtimeClasspath += sourceSets.main.output + sourceSets.test.output
         }
-        resources.srcDir file('src/integration-test/resources')
+        resources {
+            srcDir file('src/integration-test/resources')
+        }
     }
 }
 
-googleJavaFormat {
-    options style: 'AOSP'
-    source = sourceSets*.allJava
-    include '**/*.java'
+tasks.register('copyAmopResources', Copy) {
+    from file('src/test/resources/amop/')
+    into 'conf/amop'
 }
 
 configurations {
-    integrationTestCompile.extendsFrom testCompile
-    integrationTestRuntime.extendsFrom testRuntime
+    integrationTestImplementation.extendsFrom testImplementation
+    integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
 }
 
 configurations.all {
     resolutionStrategy.cacheChangingModulesFor 30, 'seconds'
 }
 
-task integrationTest(type: Test) {
+tasks.register('integrationTest', Test) {
     testClassesDirs = sourceSets.integrationTest.output.classesDirs
     classpath = sourceSets.integrationTest.runtimeClasspath
+    shouldRunAfter test
 }
 
 
 List spring = [
-        "org.springframework:spring-core:$springVersion",
-        "org.springframework:spring-beans:$springVersion",
-        "org.springframework:spring-context:$springVersion",
-        "org.springframework:spring-tx:$springVersion",
+    "org.springframework:spring-core:$springVersion",
+    "org.springframework:spring-beans:$springVersion",
+    "org.springframework:spring-context:$springVersion",
+    "org.springframework:spring-tx:$springVersion",
 ]
 dependencies {
-    compile ("org.fisco-bcos.java-sdk:fisco-bcos-java-sdk:${javaSDKVersion}")
-    compile ("org.fisco-bcos:solcJ:${solcJVersion}")
-    compile ("com.google.guava:guava:${guavaVersion}")
-    compile ("org.apache.commons:commons-collections4:${commonsCollections4Version}")
-    compile spring
-}
-
-configurations.all {
-    resolutionStrategy.cacheChangingModulesFor 30, 'seconds'
+    implementation("org.fisco-bcos.java-sdk:fisco-bcos-java-sdk:${javaSDKVersion}")
+    implementation("org.fisco-bcos:solcJ:${solcJVersion}")
+    implementation("com.google.guava:guava:${guavaVersion}")
+    implementation("org.apache.commons:commons-collections4:${commonsCollections4Version}")
+    implementation spring
 }
 
 javadoc {
@@ -100,28 +101,26 @@ javadoc {
     options.addStringOption('charSet', 'UTF-8')
 }
 
-task sourcesJar(type: Jar) {
+tasks.register('sourcesJar', Jar) {
     from sourceSets.main.allJava
-    archiveClassifier = 'sources'
+    archiveClassifier.set('sources')
 }
 
-task javadocJar(type: Jar) {
-    from javadoc
-    archiveClassifier = 'javadoc'
+tasks.register('javadocJar', Jar) {
+    from tasks.javadoc
+    archiveClassifier.set('javadoc')
 }
 
-jar {
-    // destinationDir file('dist/apps')
-    // archiveName project.name + '-' + project.version + '.jar'
-    exclude '**/*.xml'
-    exclude '**/*.properties'
+tasks.named('jar') {
+    exclude('**/*.xml')
+    exclude('**/*.properties')
     doLast {
         copy {
-            from destinationDir
+            from destinationDirectory
             into 'dist/apps'
         }
         copy {
-            from configurations.runtime
+            from configurations.runtimeClasspath
             into 'dist/lib'
         }
         copy {
@@ -130,10 +129,12 @@ jar {
         }
     }
 }
+
 jacocoTestReport {
     reports {
-        xml.enabled true
-        html.enabled false
+        xml.required.set(true)
+        html.required.set(false)
     }
 }
+
 check.dependsOn jacocoTestReport
